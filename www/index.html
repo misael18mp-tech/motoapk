@@ -34,11 +34,12 @@
 <h1>Asistente Moto</h1>
 <p class="sub">Prepara estos permisos una sola vez y toca Iniciar.</p>
 
-<div id="p-permisos" class="paso"><span class="marca">!</span><b>Micrófono, llamadas y contactos<small>Para escucharte y avisarte de llamadas</small></b><button id="b-permisos">Dar permisos</button></div>
-<div id="p-notif" class="paso"><span class="marca">!</span><b>Acceso a notificaciones<small>Para leerte y contestar mensajes</small></b><button id="b-notif">Abrir ajuste</button></div>
+<div id="p-permisos" class="paso"><span class="marca">!</span><b>Micrófono, llamadas y contactos<small id="s-permisos">Necesario: micrófono. También llamadas y contactos</small></b><button id="b-permisos">Dar permisos</button></div>
+<div id="p-notif" class="paso"><span class="marca">!</span><b>Acceso a notificaciones<small>Para leerte y contestar mensajes. Si sale en gris: Ajustes de la app → ⋮ → Permitir ajustes restringidos</small></b><button id="b-notif">Abrir ajuste</button></div>
 <div id="p-overlay" class="paso"><span class="marca">!</span><b>Mostrar sobre otras apps<small>Para abrir Maps y Spotify con tu voz</small></b><button id="b-overlay">Abrir ajuste</button></div>
 
 <button id="go" disabled>Iniciar</button>
+<button id="b-app" style="margin-top:10px;width:100%">Ajustes de la app</button>
 
 <h2>Cómo hablarle</h2>
 <ul>
@@ -65,6 +66,9 @@ function pinta(id, ok) {
 async function refresca() {
   try { estado = await Moto.estado(); } catch (e) { return; }
   pinta('p-permisos', estado.permisos);
+  $('s-permisos').textContent = estado.permisos
+    ? (estado.extras ? 'Todo listo' : 'Micrófono listo. Faltan permisos opcionales de llamadas o contactos')
+    : 'Necesario: micrófono. También llamadas y contactos';
   pinta('p-notif', estado.notificaciones);
   pinta('p-overlay', estado.overlay);
   const listo = estado.permisos && estado.notificaciones && estado.overlay;
@@ -74,7 +78,13 @@ async function refresca() {
   go.textContent = estado.activo ? 'Detener' : 'Iniciar';
 }
 
-$('b-permisos').onclick = async () => { await Moto.pedirPermisos(); setTimeout(refresca, 800); };
+let intentos = 0;
+$('b-permisos').onclick = async () => {
+  if (intentos++ > 0 && !estado.permisos) { Moto.abrirAjuste({ cual: 'app' }); return; }
+  await Moto.pedirPermisos();
+  setTimeout(refresca, 800);
+};
+$('b-app').onclick = () => Moto.abrirAjuste({ cual: 'app' });
 $('b-notif').onclick = () => Moto.abrirAjuste({ cual: 'notificaciones' });
 $('b-overlay').onclick = () => Moto.abrirAjuste({ cual: 'overlay' });
 $('go').onclick = async () => {
