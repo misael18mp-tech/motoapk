@@ -31,10 +31,11 @@
 </style>
 </head>
 <body>
-<h1>Asistente Moto <small style="font-size:14px;color:#9aa5ad;font-weight:400">v4</small></h1>
+<h1>Asistente Moto <small style="font-size:14px;color:#9aa5ad;font-weight:400">v5</small></h1>
 <p class="sub">Prepara estos permisos una sola vez y toca Iniciar.</p>
 <p id="aviso" style="color:#ff8a3d;font-weight:600;min-height:1.4em;margin:0 0 14px"></p>
 <p id="dbg" style="color:#9aa5ad;font-size:12px;word-break:break-all;margin:-8px 0 14px"></p>
+<p id="dbg0" style="color:#9aa5ad;font-size:12px;word-break:break-all;margin:-8px 0 14px"></p>
 
 <div id="p-permisos" class="paso"><span class="marca">!</span><b>Micrófono, llamadas y contactos<small id="s-permisos">Necesario: micrófono. También llamadas y contactos</small></b><button id="b-permisos">Dar permisos</button></div>
 <div id="p-notif" class="paso"><span class="marca">!</span><b>Acceso a notificaciones<small>Para leerte y contestar mensajes. Si sale en gris: Ajustes de la app → ⋮ → Permitir ajustes restringidos</small></b><button id="b-notif">Abrir ajuste</button></div>
@@ -63,7 +64,29 @@ window.addEventListener('error', e => aviso('Error: ' + e.message));
 window.addEventListener('unhandledrejection', e => aviso('Error: ' + msg(e.reason)));
 
 let Moto = null;
-try { Moto = Capacitor.registerPlugin('Moto'); } catch (e) { aviso('Sin Capacitor: ' + msg(e)); }
+(function () {
+  const C = window.Capacitor;
+  const info = ['Capacitor: ' + typeof C];
+  try {
+    if (C) {
+      info.push('nativePromise: ' + typeof C.nativePromise,
+                'registerPlugin: ' + typeof C.registerPlugin,
+                'Plugins: ' + Object.keys(C.Plugins || {}).join(','));
+      if (typeof C.nativePromise === 'function') {
+        const l = (m, d) => C.nativePromise('Moto', m, d || {});
+        Moto = {
+          estado: () => l('estado'),
+          pedirPermisos: () => l('pedirPermisos'),
+          abrirAjuste: d => l('abrirAjuste', d),
+          iniciar: () => l('iniciar'),
+          detener: () => l('detener')
+        };
+      } else if (C.Plugins && C.Plugins.Moto) Moto = C.Plugins.Moto;
+      else if (typeof C.registerPlugin === 'function') Moto = C.registerPlugin('Moto');
+    }
+  } catch (e) { info.push('error: ' + msg(e)); }
+  $('dbg0').textContent = info.join(' | ');
+})();
 let estado = {};
 
 function pinta(id, ok) {
@@ -91,7 +114,7 @@ async function refresca() {
 
 async function accion(texto, fn) {
   aviso(texto);
-  if (!Moto) return;
+  if (!Moto) { aviso('No hay conexión con la parte nativa. Mira la línea gris de abajo.'); return; }
   try { await espera(fn(), 4000); aviso(texto + ' (el plugin respondió)'); }
   catch (e) { aviso('Falló: ' + msg(e)); return; }
   setTimeout(refresca, 800);
