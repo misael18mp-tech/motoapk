@@ -68,7 +68,11 @@ public class VoiceService extends Service {
                 @Override public void onDone(String id) { seguir(); }
                 @Override public void onError(String id) { seguir(); }
             });
-            hablar("Asistente listo");
+            SharedPreferences sp = getSharedPreferences("moto", MODE_PRIVATE);
+            String nom = sp.getString("nombre", "");
+            String gen = sp.getString("genero", "");
+            String hola = "mujer".equals(gen) ? "Bienvenida" : "hombre".equals(gen) ? "Bienvenido" : "Hola";
+            hablar("Asistente listo. " + hola + (nom.isEmpty() ? "" : ", " + nom));
         });
     }
 

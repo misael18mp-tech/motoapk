@@ -1,11 +1,20 @@
 package com.misael.motoasistente;
 
 import android.Manifest;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
+import android.view.WindowManager;
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
@@ -28,6 +37,25 @@ public class MotoPlugin extends Plugin {
             Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG,
             Manifest.permission.ANSWER_PHONE_CALLS};
 
+    // ---- GPS ----
+    private LocationManager lm;
+    private volatile boolean gpsOn = false;
+    private volatile Location ultima;
+    private volatile float distM = 0, maxKmh = 0;
+
+    private final LocationListener ll = new LocationListener() {
+        @Override public void onLocationChanged(Location l) {
+            boolean enMovimiento = l.hasSpeed() && l.getSpeed() > 1.0f;
+            if (ultima != null && enMovimiento && l.getAccuracy() < 30) distM += ultima.distanceTo(l);
+            ultima = l;
+            float k = l.hasSpeed() ? l.getSpeed() * 3.6f : 0;
+            if (l.getAccuracy() < 30 && k > maxKmh) maxKmh = k;
+        }
+        @Override public void onProviderEnabled(String p) {}
+        @Override public void onProviderDisabled(String p) {}
+        @Override public void onStatusChanged(String p, int s, Bundle b) {}
+    };
+
     private boolean concedido(String p) {
         return ContextCompat.checkSelfPermission(getContext(), p) == PackageManager.PERMISSION_GRANTED;
     }
@@ -40,6 +68,11 @@ public class MotoPlugin extends Plugin {
         return f.toArray(new String[0]);
     }
 
+    private SharedPreferences prefs() {
+        return getContext().getSharedPreferences("moto", Context.MODE_PRIVATE);
+    }
+
+    // ---- estado y permisos ----
     @PluginMethod
     public void estado(PluginCall call) {
         try {
@@ -57,7 +90,6 @@ public class MotoPlugin extends Plugin {
         }
     }
 
-    // Las acciones que tocan la pantalla se ejecutan en el hilo principal.
     @PluginMethod
     public void pedirPermisos(PluginCall call) {
         getActivity().runOnUiThread(() -> {
@@ -107,5 +139,105 @@ public class MotoPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("detener: " + e);
         }
+    }
+
+    // ---- perfil (se guarda solo en el celular) ----
+    @PluginMethod
+    public void guardarPerfil(PluginCall call) {
+        try {
+            prefs().edit()
+                .putString("nombre", call.getString("nombre", ""))
+                .putInt("edad", call.getInt("edad", 0))
+                .putString("genero", call.getString("genero", ""))
+                .apply();
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("guardarPerfil: " + e);
+        }
+    }
+
+    @PluginMethod
+    public void perfil(PluginCall call) {
+        try {
+            SharedPreferences sp = prefs();
+            JSObject o = new JSObject();
+            o.put("nombre", sp.getString("nombre", ""));
+            o.put("edad", sp.getInt("edad", 0));
+            o.put("genero", sp.getString("genero", ""));
+            call.resolve(o);
+        } catch (Exception e) {
+            call.reject("perfil: " + e);
+        }
+    }
+
+    // ---- velocímetro ----
+    @PluginMethod
+    public void gpsIniciar(PluginCall call) {
+        final boolean pedir = call.getBoolean("pedir", true);
+        getActivity().runOnUiThread(() -> {
+            try {
+                JSObject o = new JSObject();
+                if (!concedido(Manifest.permission.ACCESS_FINE_LOCATION)) {
+                    if (pedir) ActivityCompat.requestPermissions(getActivity(),
+                        new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 8);
+                    o.put("permiso", false);
+                    call.resolve(o);
+                    return;
+                }
+                if (!gpsOn) {
+                    lm = (LocationManager) getContext().getSystemService(Context.LOCATION_SERVICE);
+                    lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, ll, Looper.getMainLooper());
+                    gpsOn = true;
+                }
+                getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                o.put("permiso", true);
+                call.resolve(o);
+            } catch (Exception e) {
+                call.reject("gpsIniciar: " + e);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void gpsLeer(PluginCall call) {
+        try {
+            Location l = ultima;
+            boolean fresco = l != null
+                && (SystemClock.elapsedRealtimeNanos() - l.getElapsedRealtimeNanos()) < 5_000_000_000L;
+            float ms = (fresco && l.hasSpeed()) ? l.getSpeed() : 0;
+            if (ms < 0.5f) ms = 0;
+            JSObject o = new JSObject();
+            o.put("activo", gpsOn);
+            o.put("senal", fresco);
+            o.put("gpsActivado", lm != null && lm.isProviderEnabled(LocationManager.GPS_PROVIDER));
+            o.put("kmh", Math.round(ms * 3.6f));
+            o.put("max", Math.round(maxKmh));
+            o.put("km", Math.round(distM / 10f) / 100.0);
+            o.put("precision", l != null ? Math.round(l.getAccuracy()) : -1);
+            call.resolve(o);
+        } catch (Exception e) {
+            call.reject("gpsLeer: " + e);
+        }
+    }
+
+    @PluginMethod
+    public void gpsReiniciar(PluginCall call) {
+        distM = 0;
+        maxKmh = 0;
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void gpsDetener(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (lm != null && gpsOn) lm.removeUpdates(ll);
+                gpsOn = false;
+                getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("gpsDetener: " + e);
+            }
+        });
     }
 }
