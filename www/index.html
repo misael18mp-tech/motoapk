@@ -31,9 +31,10 @@
 </style>
 </head>
 <body>
-<h1>Asistente Moto <small style="font-size:14px;color:#9aa5ad;font-weight:400">v3</small></h1>
+<h1>Asistente Moto <small style="font-size:14px;color:#9aa5ad;font-weight:400">v4</small></h1>
 <p class="sub">Prepara estos permisos una sola vez y toca Iniciar.</p>
 <p id="aviso" style="color:#ff8a3d;font-weight:600;min-height:1.4em;margin:0 0 14px"></p>
+<p id="dbg" style="color:#9aa5ad;font-size:12px;word-break:break-all;margin:-8px 0 14px"></p>
 
 <div id="p-permisos" class="paso"><span class="marca">!</span><b>Micrófono, llamadas y contactos<small id="s-permisos">Necesario: micrófono. También llamadas y contactos</small></b><button id="b-permisos">Dar permisos</button></div>
 <div id="p-notif" class="paso"><span class="marca">!</span><b>Acceso a notificaciones<small>Para leerte y contestar mensajes. Si sale en gris: Ajustes de la app → ⋮ → Permitir ajustes restringidos</small></b><button id="b-notif">Abrir ajuste</button></div>
@@ -56,6 +57,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const aviso = m => { $('aviso').textContent = m; };
+const espera = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('sin respuesta del plugin en ' + ms / 1000 + ' s')), ms))]);
 const msg = e => (e && (e.message || e.errorMessage)) || JSON.stringify(e);
 window.addEventListener('error', e => aviso('Error: ' + e.message));
 window.addEventListener('unhandledrejection', e => aviso('Error: ' + msg(e.reason)));
@@ -72,8 +74,8 @@ function pinta(id, ok) {
 
 async function refresca() {
   if (!Moto) return;
-  try { estado = await Moto.estado(); }
-  catch (e) { aviso('No se pudo leer el estado: ' + msg(e)); return; }
+  try { estado = await espera(Moto.estado(), 4000); $('dbg').textContent = 'estado: ' + JSON.stringify(estado); }
+  catch (e) { $('dbg').textContent = 'estado: ERROR ' + msg(e); return; }
   pinta('p-permisos', estado.permisos);
   $('s-permisos').textContent = estado.permisos
     ? (estado.extras ? 'Todo listo' : 'Micrófono listo. Faltan permisos opcionales de llamadas o contactos')
@@ -90,7 +92,8 @@ async function refresca() {
 async function accion(texto, fn) {
   aviso(texto);
   if (!Moto) return;
-  try { await fn(); } catch (e) { aviso('Falló: ' + msg(e)); return; }
+  try { await espera(fn(), 4000); aviso(texto + ' (el plugin respondió)'); }
+  catch (e) { aviso('Falló: ' + msg(e)); return; }
   setTimeout(refresca, 800);
 }
 

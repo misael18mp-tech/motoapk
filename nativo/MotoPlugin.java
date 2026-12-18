@@ -35,51 +35,77 @@ public class MotoPlugin extends Plugin {
     private String[] faltan() {
         List<String> f = new ArrayList<>();
         for (String p : PERMS) {
-            if (ContextCompat.checkSelfPermission(getContext(), p) != PackageManager.PERMISSION_GRANTED) f.add(p);
+            if (!concedido(p)) f.add(p);
         }
         return f.toArray(new String[0]);
     }
 
     @PluginMethod
     public void estado(PluginCall call) {
-        JSObject o = new JSObject();
-        o.put("permisos", concedido(Manifest.permission.RECORD_AUDIO));
-        o.put("extras", faltan().length == 0);
-        o.put("notificaciones", NotificationManagerCompat.getEnabledListenerPackages(getContext())
-            .contains(getContext().getPackageName()));
-        o.put("overlay", Settings.canDrawOverlays(getContext()));
-        o.put("activo", VoiceService.instance != null);
-        call.resolve(o);
+        try {
+            JSObject o = new JSObject();
+            o.put("permisos", concedido(Manifest.permission.RECORD_AUDIO));
+            o.put("extras", faltan().length == 0);
+            o.put("notificaciones", NotificationManagerCompat.getEnabledListenerPackages(getContext())
+                .contains(getContext().getPackageName()));
+            o.put("overlay", Settings.canDrawOverlays(getContext()));
+            o.put("activo", VoiceService.instance != null);
+            o.put("android", Build.VERSION.SDK_INT);
+            call.resolve(o);
+        } catch (Exception e) {
+            call.reject("estado: " + e);
+        }
     }
 
+    // Las acciones que tocan la pantalla se ejecutan en el hilo principal.
     @PluginMethod
     public void pedirPermisos(PluginCall call) {
-        String[] f = faltan();
-        if (f.length > 0) ActivityCompat.requestPermissions(getActivity(), f, 7);
-        call.resolve();
+        getActivity().runOnUiThread(() -> {
+            try {
+                String[] f = faltan();
+                if (f.length > 0) ActivityCompat.requestPermissions(getActivity(), f, 7);
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("pedirPermisos: " + e);
+            }
+        });
     }
 
     @PluginMethod
     public void abrirAjuste(PluginCall call) {
-        String cual = call.getString("cual");
-        String paquete = "package:" + getContext().getPackageName();
-        Intent i;
-        if ("notificaciones".equals(cual)) i = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
-        else if ("app".equals(cual)) i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse(paquete));
-        else i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse(paquete));
-        getActivity().startActivity(i);
-        call.resolve();
+        final String cual = call.getString("cual");
+        getActivity().runOnUiThread(() -> {
+            try {
+                String paquete = "package:" + getContext().getPackageName();
+                Intent i;
+                if ("notificaciones".equals(cual)) i = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+                else if ("app".equals(cual)) i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse(paquete));
+                else i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse(paquete));
+                getActivity().startActivity(i);
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("abrirAjuste: " + e);
+            }
+        });
     }
 
     @PluginMethod
     public void iniciar(PluginCall call) {
-        ContextCompat.startForegroundService(getContext(), new Intent(getContext(), VoiceService.class));
-        call.resolve();
+        try {
+            ContextCompat.startForegroundService(getContext(), new Intent(getContext(), VoiceService.class));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("iniciar: " + e);
+        }
     }
 
     @PluginMethod
     public void detener(PluginCall call) {
-        getContext().stopService(new Intent(getContext(), VoiceService.class));
-        call.resolve();
+        try {
+            getContext().stopService(new Intent(getContext(), VoiceService.class));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("detener: " + e);
+        }
     }
 }
