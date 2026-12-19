@@ -20,6 +20,7 @@ PERMISOS = """    <uses-permission android:name="android.permission.RECORD_AUDIO
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
@@ -33,7 +34,7 @@ PERMISOS = """    <uses-permission android:name="android.permission.RECORD_AUDIO
 """
 
 SERVICIOS = """        <service android:name=".VoiceService" android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:foregroundServiceType="microphone|location" />
         <service android:name=".NotifService" android:exported="true" android:label="Asistente Moto"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>

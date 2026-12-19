@@ -36,6 +36,7 @@ import java.util.regex.Pattern;
 
 public class VoiceService extends Service {
     static VoiceService instance;
+    static volatile String error = "";
 
     private enum Est { LIBRE, PREGUNTA, TEXTO, CONFIRMA, COMANDO }
 
@@ -71,6 +72,15 @@ public class VoiceService extends Service {
     public void onCreate() {
         super.onCreate();
         instance = this;
+        error = "";
+        try { arranca(); }
+        catch (Throwable t) {
+            error = t.getClass().getSimpleName() + ": " + t.getMessage();
+            stopSelf();
+        }
+    }
+
+    private void arranca() {
         getSystemService(NotificationManager.class).createNotificationChannel(
             new NotificationChannel("moto", "Asistente moto", NotificationManager.IMPORTANCE_LOW));
         Notification n = new Notification.Builder(this, "moto")
@@ -81,12 +91,16 @@ public class VoiceService extends Service {
         if (Build.VERSION.SDK_INT >= 29) {
             int tipo = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
             if (conGps) tipo |= ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION;
-            startForeground(1, n, tipo);
+            try {
+                startForeground(1, n, tipo);
+            } catch (Exception e) {
+                error = "Sin ubicación en segundo plano (" + e.getClass().getSimpleName() + "). Sube también aplicar.py a GitHub.";
+                startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+            }
         } else startForeground(1, n);
 
         am = (AudioManager) getSystemService(AUDIO_SERVICE);
-        am.startBluetoothSco();
-        am.setBluetoothScoOn(true);
+        try { am.startBluetoothSco(); am.setBluetoothScoOn(true); } catch (Exception e) { error = "Bluetooth: " + e.getClass().getSimpleName(); }
         registerReceiver(llamadas, new IntentFilter(TelephonyManager.ACTION_PHONE_STATE_CHANGED));
         if (conGps) iniciaGps();
         creaVelocidad();
@@ -120,8 +134,7 @@ public class VoiceService extends Service {
         if (tts != null) { tts.shutdown(); }
         if (lm != null) { try { lm.removeUpdates(ll); } catch (Exception ignored) {} }
         quitaVelocidad();
-        am.stopBluetoothSco();
-        am.setBluetoothScoOn(false);
+        if (am != null) { try { am.stopBluetoothSco(); am.setBluetoothScoOn(false); } catch (Exception ignored) {} }
         super.onDestroy();
     }
 

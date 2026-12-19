@@ -86,6 +86,7 @@ public class MotoPlugin extends Plugin {
             o.put("activo", VoiceService.instance != null);
             o.put("android", Build.VERSION.SDK_INT);
             o.put("oido", VoiceService.oido);
+            o.put("error", VoiceService.error);
             call.resolve(o);
         } catch (Exception e) {
             call.reject("estado: " + e);

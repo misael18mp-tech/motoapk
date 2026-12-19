@@ -62,7 +62,7 @@
 </style>
 </head>
 <body>
-<h1>Asistente Moto <small>v8</small></h1>
+<h1>Asistente Moto <small>v9</small></h1>
 <p id="aviso"></p>
 
 <!-- ASISTENTE -->
@@ -233,7 +233,7 @@ async function refresca() {
     : 'Necesario: micrófono. También llamadas y contactos';
   pinta('p-notif', estado.notificaciones);
   pinta('p-overlay', estado.overlay);
-  $('oido').textContent = estado.oido ? 'Escuché: ' + estado.oido : '';
+  $('oido').textContent = estado.error ? 'Aviso del servicio: ' + estado.error : (estado.oido ? 'Escuché: ' + estado.oido : '');
   const listo = estado.permisos && estado.notificaciones && estado.overlay;
   const go = $('go');
   go.disabled = !listo && !estado.activo;
