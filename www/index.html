@@ -62,7 +62,7 @@
 </style>
 </head>
 <body>
-<h1>Asistente Moto <small>v6</small></h1>
+<h1>Asistente Moto <small>v8</small></h1>
 <p id="aviso"></p>
 
 <!-- ASISTENTE -->
@@ -76,6 +76,7 @@
 
   <button id="go" disabled>Iniciar</button>
   <button id="b-app" class="sec" style="margin-top:10px;width:100%">Ajustes de la app</button>
+  <p id="oido" style="color:#9aa5ad;margin:14px 0 0;min-height:1.4em;font-size:15px"></p>
 
   <h2>Cómo hablarle</h2>
   <ul>
@@ -84,6 +85,7 @@
     <li><b>"Siguiente"</b>, <b>"anterior"</b>, <b>"pausa"</b>, <b>"continúa"</b>, <b>"sube el volumen"</b>.</li>
     <li><b>"Pon [canción o artista]"</b>: la busca en Spotify.</li>
     <li><b>"Lee el mensaje"</b> o <b>"responde"</b>: contesta el último mensaje.</li>
+    <li><b>"¿A qué velocidad voy?"</b>, <b>"muestra la velocidad"</b> o <b>"oculta la velocidad"</b>. La velocidad flota sobre Maps.</li>
     <li>En una llamada: <b>"contesta"</b> o <b>"rechaza"</b>.</li>
     <li>Al responder un mensaje, no necesitas decir "Oye moto".</li>
   </ul>
@@ -227,10 +229,11 @@ async function refresca() {
   catch (e) { $('dbg').textContent = 'estado: ERROR ' + msg(e); return; }
   pinta('p-permisos', estado.permisos);
   $('s-permisos').textContent = estado.permisos
-    ? (estado.extras ? 'Todo listo' : 'Micrófono listo. Faltan permisos opcionales de llamadas o contactos')
+    ? (estado.extras ? 'Todo listo' : 'Micrófono listo. Faltan permisos opcionales de llamadas, contactos o ubicación')
     : 'Necesario: micrófono. También llamadas y contactos';
   pinta('p-notif', estado.notificaciones);
   pinta('p-overlay', estado.overlay);
+  $('oido').textContent = estado.oido ? 'Escuché: ' + estado.oido : '';
   const listo = estado.permisos && estado.notificaciones && estado.overlay;
   const go = $('go');
   go.disabled = !listo && !estado.activo;

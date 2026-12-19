@@ -32,10 +32,11 @@ public class MotoPlugin extends Plugin {
     private static final String[] PERMS = Build.VERSION.SDK_INT >= 33
         ? new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS,
             Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG,
-            Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.POST_NOTIFICATIONS}
+            Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.POST_NOTIFICATIONS}
         : new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS,
             Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG,
-            Manifest.permission.ANSWER_PHONE_CALLS};
+            Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.ACCESS_FINE_LOCATION};
 
     // ---- GPS ----
     private LocationManager lm;
@@ -84,6 +85,7 @@ public class MotoPlugin extends Plugin {
             o.put("overlay", Settings.canDrawOverlays(getContext()));
             o.put("activo", VoiceService.instance != null);
             o.put("android", Build.VERSION.SDK_INT);
+            o.put("oido", VoiceService.oido);
             call.resolve(o);
         } catch (Exception e) {
             call.reject("estado: " + e);
