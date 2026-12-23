@@ -144,6 +144,21 @@ public class MotoPlugin extends Plugin {
         }
     }
 
+    // ---- panel "te estoy escuchando" ----
+    @PluginMethod
+    public void escucha(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("activo", VoiceService.instance != null);
+        o.put("oyendo", VoiceService.oyendo);
+        o.put("hablando", VoiceService.hablando);
+        o.put("nivel", VoiceService.nivel);
+        o.put("parcial", VoiceService.parcial);
+        o.put("oido", VoiceService.oido);
+        o.put("activado", SystemClock.elapsedRealtime() < VoiceService.activadoHasta);
+        o.put("modo", VoiceService.modoTexto());
+        call.resolve(o);
+    }
+
     // ---- perfil (se guarda solo en el celular) ----
     @PluginMethod
     public void guardarPerfil(PluginCall call) {

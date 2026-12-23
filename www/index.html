@@ -36,6 +36,20 @@
   li { margin-bottom:5px; }
   li b { color:var(--texto); font-weight:600; }
 
+  /* panel de escucha */
+  .escucha { background:var(--panel); border-radius:12px; padding:14px; margin:0 0 16px; border:2px solid transparent; }
+  .escucha.activado { border-color:var(--amarillo); }
+  .e-fila { display:flex; align-items:center; gap:10px; font-weight:600; }
+  .punto { width:14px; height:14px; border-radius:50%; background:#55616b; flex:none; }
+  .punto.oyendo { background:var(--ok); animation:late 1s ease-in-out infinite; }
+  .punto.hablando { background:#7dd3fc; }
+  @keyframes late { 50% { transform:scale(1.35); opacity:.6; } }
+  .medidor { height:8px; background:#2a3136; border-radius:4px; margin:12px 0 10px; overflow:hidden; }
+  .medidor i { display:block; height:100%; width:0; background:var(--ok); transition:width .12s; }
+  #e-banner { color:var(--amarillo); font-weight:700; min-height:1.3em; }
+  #e-texto { font-size:20px; min-height:1.6em; margin:4px 0 2px; line-height:1.3; }
+  #e-modo { color:var(--tenue); font-size:14px; min-height:1.2em; }
+
   /* velocímetro */
   .vel { text-align:center; margin:26px 0 4px; }
   #kmh { display:block; font-size:clamp(120px, 40vw, 230px); line-height:1; font-weight:700;
@@ -62,12 +76,19 @@
 </style>
 </head>
 <body>
-<h1>Asistente Moto <small>v9</small></h1>
+<h1>Asistente Moto <small>v10</small></h1>
 <p id="aviso"></p>
 
 <!-- ASISTENTE -->
 <section id="t-asistente" hidden>
   <p class="saludo" id="saludo"></p>
+  <div id="escucha" class="escucha">
+    <div class="e-fila"><span id="punto" class="punto"></span><span id="e-estado">Detenido: toca Iniciar</span></div>
+    <div class="medidor"><i id="nivel"></i></div>
+    <div id="e-banner"></div>
+    <div id="e-texto"></div>
+    <div id="e-modo"></div>
+  </div>
   <p class="sub">Prepara estos permisos una sola vez y toca Iniciar.</p>
 
   <div id="p-permisos" class="paso"><span class="marca">!</span><b>Micrófono, llamadas y contactos<small id="s-permisos">Necesario: micrófono. También llamadas y contactos</small></b><button id="b-permisos">Dar permisos</button></div>
@@ -233,7 +254,7 @@ async function refresca() {
     : 'Necesario: micrófono. También llamadas y contactos';
   pinta('p-notif', estado.notificaciones);
   pinta('p-overlay', estado.overlay);
-  $('oido').textContent = estado.error ? 'Aviso del servicio: ' + estado.error : (estado.oido ? 'Escuché: ' + estado.oido : '');
+  $('oido').textContent = estado.error ? 'Aviso del servicio: ' + estado.error : '';
   const listo = estado.permisos && estado.notificaciones && estado.overlay;
   const go = $('go');
   go.disabled = !listo && !estado.activo;
@@ -256,6 +277,28 @@ $('b-notif').onclick = () => accion('Abriendo acceso a notificaciones...', () =>
 $('b-overlay').onclick = () => accion('Abriendo mostrar sobre otras apps...', () => Moto.abrirAjuste({ cual: 'overlay' }));
 $('b-app').onclick = () => accion('Abriendo ajustes de la app...', () => Moto.abrirAjuste({ cual: 'app' }));
 $('go').onclick = () => accion(estado.activo ? 'Deteniendo...' : 'Iniciando...', () => estado.activo ? Moto.detener() : Moto.iniciar());
+
+// ---------- panel de escucha (se actualiza varias veces por segundo) ----------
+let ultimoSonido = Date.now();
+async function leeEscucha() {
+  if (!Moto || tab !== 'asistente') return;
+  let e;
+  try { e = await espera(Moto.escucha(), 1500); } catch (x) { return; }
+  const ahora = Date.now();
+  if (!e.activo || e.nivel >= 3) ultimoSonido = ahora;
+  $('escucha').classList.toggle('activado', e.activo && e.activado);
+  $('punto').className = 'punto' + (e.activo && e.hablando ? ' hablando' : e.activo && e.oyendo ? ' oyendo' : '');
+  $('e-estado').textContent = !e.activo ? 'Detenido: toca Iniciar'
+    : e.hablando ? 'Hablando…' : e.oyendo ? 'Escuchando…' : 'Preparando el micrófono…';
+  $('nivel').style.width = (e.activo && e.oyendo ? e.nivel * 10 : 0) + '%';
+  $('e-banner').textContent = e.activo && e.activado ? '“Oye moto” detectado, te escucho' : '';
+  $('e-texto').textContent = !e.activo ? '' : e.parcial ? '“' + e.parcial + '”' : (e.oido ? 'Último: ' + e.oido : '');
+  let modo = e.activo ? e.modo : '';
+  if (e.activo && e.oyendo && ahora - ultimoSonido > 12000)
+    modo = 'No llega sonido del micrófono. Revisa que el intercomunicador esté conectado por Bluetooth para llamadas.';
+  $('e-modo').textContent = modo;
+}
+setInterval(leeEscucha, 300);
 
 // ---------- velocímetro ----------
 async function iniciarGps(pedir) {

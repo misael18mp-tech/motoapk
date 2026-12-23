@@ -37,6 +37,11 @@ import java.util.regex.Pattern;
 public class VoiceService extends Service {
     static VoiceService instance;
     static volatile String error = "";
+    // lo que ve la pantalla para saber si te está escuchando
+    static volatile boolean oyendo, hablando;
+    static volatile int nivel;
+    static volatile String parcial = "";
+    static volatile long activadoHasta;
 
     private enum Est { LIBRE, PREGUNTA, TEXTO, CONFIRMA, COMANDO }
 
@@ -110,9 +115,9 @@ public class VoiceService extends Service {
             tts.setLanguage(new Locale("es", "MX"));
             ttsOk = true;
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                @Override public void onStart(String id) {}
-                @Override public void onDone(String id) { seguir(); }
-                @Override public void onError(String id) { seguir(); }
+                @Override public void onStart(String id) { hablando = true; }
+                @Override public void onDone(String id) { hablando = false; seguir(); }
+                @Override public void onError(String id) { hablando = false; seguir(); }
             });
             SharedPreferences sp = getSharedPreferences("moto", MODE_PRIVATE);
             String nom = sp.getString("nombre", "");
@@ -128,6 +133,7 @@ public class VoiceService extends Service {
     @Override
     public void onDestroy() {
         instance = null;
+        oyendo = false; hablando = false; parcial = ""; nivel = 0;
         h.removeCallbacksAndMessages(null);
         try { unregisterReceiver(llamadas); } catch (Exception ignored) {}
         if (sr != null) { sr.destroy(); sr = null; }
@@ -142,7 +148,7 @@ public class VoiceService extends Service {
     void hablar(String t) {
         h.post(() -> {
             if (!ttsOk) return;
-            if (sr != null && escuchando) { sr.cancel(); escuchando = false; }
+            if (sr != null && escuchando) { sr.cancel(); escuchando = false; oyendo = false; parcial = ""; }
             tts.speak(t, TextToSpeech.QUEUE_ADD, null, "u" + System.nanoTime());
         });
     }
@@ -156,16 +162,21 @@ public class VoiceService extends Service {
         if (sr == null) {
             sr = SpeechRecognizer.createSpeechRecognizer(this);
             sr.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle b) {}
+                @Override public void onReadyForSpeech(Bundle b) { oyendo = true; parcial = ""; }
                 @Override public void onBeginningOfSpeech() {}
-                @Override public void onRmsChanged(float v) {}
+                @Override public void onRmsChanged(float v) { nivel = Math.max(0, Math.min(10, Math.round(v))); }
                 @Override public void onBufferReceived(byte[] b) {}
                 @Override public void onEndOfSpeech() {}
-                @Override public void onPartialResults(Bundle b) {}
+                @Override public void onPartialResults(Bundle b) {
+                    ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (r == null || r.isEmpty()) return;
+                    parcial = r.get(0);
+                    if (WAKE.matcher(norm(parcial)).find()) activadoHasta = SystemClock.elapsedRealtime() + 8000;
+                }
                 @Override public void onEvent(int t, Bundle b) {}
-                @Override public void onError(int e) { escuchando = false; seguir(); }
+                @Override public void onError(int e) { escuchando = false; oyendo = false; parcial = ""; seguir(); }
                 @Override public void onResults(Bundle b) {
-                    escuchando = false;
+                    escuchando = false; oyendo = false; parcial = "";
                     ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (r != null && !r.isEmpty()) procesarLista(r);
                     seguir();
@@ -176,6 +187,7 @@ public class VoiceService extends Service {
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-MX");
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+        i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500);
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200);
         escuchando = true;
@@ -204,6 +216,19 @@ public class VoiceService extends Service {
             if (WAKE.matcher(norm(alt)).find()) { oido = alt + "  ✓"; procesar(alt); return; }
         }
         oido = primera + "  (sin \"Oye moto\")";
+    }
+
+    /** Texto corto de lo que la app espera ahora, para mostrarlo en pantalla. */
+    static String modoTexto() {
+        VoiceService v = instance;
+        if (v == null) return "";
+        switch (v.est) {
+            case COMANDO: return "Dime la orden";
+            case TEXTO: return "Dictando tu respuesta";
+            case CONFIRMA: return "Confirma con sí o no";
+            case PREGUNTA: return "¿Quieres responder? Di sí o no";
+            default: return "Di: Oye moto…";
+        }
     }
 
     private void procesar(String raw) {
@@ -243,6 +268,7 @@ public class VoiceService extends Service {
         if (c.isEmpty()) {            // dijo solo "Oye moto": espera la orden en la siguiente frase
             est = Est.COMANDO;
             comandoHasta = SystemClock.elapsedRealtime() + 8000;
+            activadoHasta = comandoHasta;
             hablar("Dime");
             return;
         }
