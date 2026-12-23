@@ -29,7 +29,7 @@
   button { font:inherit; font-weight:600; border:0; border-radius:8px; padding:10px 14px;
            background:var(--amarillo); color:#1a1400; }
   button.sec { background:#34404a; color:var(--texto); }
-  #go { width:100%; margin-top:14px; padding:20px; font-size:20px; background:var(--ok); color:#0e1a14; }
+  #go { width:100%; margin:6px 0 14px; padding:20px; font-size:20px; background:var(--ok); color:#0e1a14; }
   #go.activo { background:var(--falta); color:#1d1006; }
   #go:disabled { background:#2a3136; color:#6c777f; }
   ul { margin:0; padding-left:20px; color:var(--tenue); }
@@ -76,12 +76,13 @@
 </style>
 </head>
 <body>
-<h1>Asistente Moto <small>v10</small></h1>
+<h1>Asistente Moto <small>v11</small></h1>
 <p id="aviso"></p>
 
 <!-- ASISTENTE -->
 <section id="t-asistente" hidden>
   <p class="saludo" id="saludo"></p>
+  <button id="go" disabled>Iniciar</button>
   <div id="escucha" class="escucha">
     <div class="e-fila"><span id="punto" class="punto"></span><span id="e-estado">Detenido: toca Iniciar</span></div>
     <div class="medidor"><i id="nivel"></i></div>
@@ -95,7 +96,6 @@
   <div id="p-notif" class="paso"><span class="marca">!</span><b>Acceso a notificaciones<small>Para leerte y contestar mensajes. Si sale en gris: Ajustes de la app → ⋮ → Permitir ajustes restringidos</small></b><button id="b-notif">Abrir ajuste</button></div>
   <div id="p-overlay" class="paso"><span class="marca">!</span><b>Mostrar sobre otras apps<small>Para abrir Maps y Spotify con tu voz</small></b><button id="b-overlay">Abrir ajuste</button></div>
 
-  <button id="go" disabled>Iniciar</button>
   <button id="b-app" class="sec" style="margin-top:10px;width:100%">Ajustes de la app</button>
   <p id="oido" style="color:#9aa5ad;margin:14px 0 0;min-height:1.4em;font-size:15px"></p>
 
@@ -283,7 +283,12 @@ let ultimoSonido = Date.now();
 async function leeEscucha() {
   if (!Moto || tab !== 'asistente') return;
   let e;
-  try { e = await espera(Moto.escucha(), 1500); } catch (x) { return; }
+  try { e = await espera(Moto.escucha(), 1500); }
+  catch (x) {
+    $('e-estado').textContent = estado.activo ? 'Activo (sin panel en vivo)' : 'Detenido: toca Iniciar';
+    $('e-modo').textContent = 'El panel en vivo falló: ' + msg(x) + '. Sube también la carpeta nativo a GitHub.';
+    return;
+  }
   const ahora = Date.now();
   if (!e.activo || e.nivel >= 3) ultimoSonido = ahora;
   $('escucha').classList.toggle('activado', e.activo && e.activado);
