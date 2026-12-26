@@ -76,7 +76,7 @@
 </style>
 </head>
 <body>
-<h1>Asistente Moto <small>v11</small></h1>
+<h1>Asistente Moto <small>v12</small></h1>
 <p id="aviso"></p>
 
 <!-- ASISTENTE -->
@@ -173,7 +173,7 @@ let Moto = null;
         Moto = {
           estado: () => l('estado'), pedirPermisos: () => l('pedirPermisos'),
           abrirAjuste: d => l('abrirAjuste', d), iniciar: () => l('iniciar'), detener: () => l('detener'),
-          perfil: () => l('perfil'), guardarPerfil: d => l('guardarPerfil', d),
+          escucha: () => l('escucha'), perfil: () => l('perfil'), guardarPerfil: d => l('guardarPerfil', d),
           gpsIniciar: d => l('gpsIniciar', d), gpsLeer: () => l('gpsLeer'),
           gpsReiniciar: () => l('gpsReiniciar'), gpsDetener: () => l('gpsDetener')
         };
@@ -286,7 +286,7 @@ async function leeEscucha() {
   try { e = await espera(Moto.escucha(), 1500); }
   catch (x) {
     $('e-estado').textContent = estado.activo ? 'Activo (sin panel en vivo)' : 'Detenido: toca Iniciar';
-    $('e-modo').textContent = 'El panel en vivo falló: ' + msg(x) + '. Sube también la carpeta nativo a GitHub.';
+    $('e-modo').textContent = 'El panel en vivo falló: ' + msg(x);
     return;
   }
   const ahora = Date.now();
