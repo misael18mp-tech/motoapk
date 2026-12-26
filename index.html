@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Asistente Moto</title>
+<style>
+  :root { --fondo:#16191c; --panel:#1f2428; --texto:#eceff1; --tenue:#9aa5ad; --ok:#4cc38a; --falta:#ff8a3d; --amarillo:#ffd400; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; padding:20px 18px 96px; background:var(--fondo); color:var(--texto);
+         font:17px/1.45 system-ui, sans-serif; }
+  h1 { font-size:26px; margin:6px 0 4px; }
+  h1 small { font-size:14px; color:var(--tenue); font-weight:400; }
+  h2 { font-size:18px; margin:28px 0 8px; }
+  p.sub { margin:0 0 18px; color:var(--tenue); }
+  #aviso { color:var(--falta); font-weight:600; min-height:1.4em; margin:0 0 12px; }
+  .dbg { color:var(--tenue); font-size:12px; word-break:break-all; margin:0 0 6px; }
+  .saludo { font-size:22px; font-weight:600; margin:0 0 4px; }
+
+  .paso { display:flex; align-items:center; gap:12px; background:var(--panel); border-radius:10px;
+          padding:14px; margin-bottom:10px; }
+  .paso b { flex:1; font-weight:600; }
+  .paso small { display:block; color:var(--tenue); font-weight:400; }
+  .marca { width:26px; height:26px; flex:none; border-radius:50%; display:grid; place-items:center;
+           font-weight:700; background:var(--falta); color:#16191c; }
+  .ok .marca { background:var(--ok); }
+  .ok button { display:none; }
+  button { font:inherit; font-weight:600; border:0; border-radius:8px; padding:10px 14px;
+           background:var(--amarillo); color:#1a1400; }
+  button.sec { background:#34404a; color:var(--texto); }
+  #go { width:100%; margin:6px 0 14px; padding:20px; font-size:20px; background:var(--ok); color:#0e1a14; }
+  #go.activo { background:var(--falta); color:#1d1006; }
+  #go:disabled { background:#2a3136; color:#6c777f; }
+  ul { margin:0; padding-left:20px; color:var(--tenue); }
+  li { margin-bottom:5px; }
+  li b { color:var(--texto); font-weight:600; }
+
+  /* panel de escucha */
+  .escucha { background:var(--panel); border-radius:12px; padding:14px; margin:0 0 16px; border:2px solid transparent; }
+  .escucha.activado { border-color:var(--amarillo); }
+  .e-fila { display:flex; align-items:center; gap:10px; font-weight:600; }
+  .punto { width:14px; height:14px; border-radius:50%; background:#55616b; flex:none; }
+  .punto.oyendo { background:var(--ok); animation:late 1s ease-in-out infinite; }
+  .punto.hablando { background:#7dd3fc; }
+  @keyframes late { 50% { transform:scale(1.35); opacity:.6; } }
+  .medidor { height:8px; background:#2a3136; border-radius:4px; margin:12px 0 10px; overflow:hidden; }
+  .medidor i { display:block; height:100%; width:0; background:var(--ok); transition:width .12s; }
+  #e-banner { color:var(--amarillo); font-weight:700; min-height:1.3em; }
+  #e-texto { font-size:20px; min-height:1.6em; margin:4px 0 2px; line-height:1.3; }
+  #e-modo { color:var(--tenue); font-size:14px; min-height:1.2em; }
+
+  /* velocímetro */
+  .vel { text-align:center; margin:26px 0 4px; }
+  #kmh { display:block; font-size:clamp(120px, 40vw, 230px); line-height:1; font-weight:700;
+         font-variant-numeric:tabular-nums; letter-spacing:-0.02em; }
+  .vel .u { color:var(--tenue); font-size:22px; }
+  #gps-msg { text-align:center; color:var(--tenue); min-height:1.4em; margin:6px 0 22px; }
+  .datos { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-bottom:18px; }
+  .datos div { background:var(--panel); border-radius:10px; padding:12px 8px; text-align:center; }
+  .datos b { display:block; font-size:24px; font-variant-numeric:tabular-nums; }
+  .datos small { color:var(--tenue); font-size:13px; }
+
+  /* perfil */
+  label { display:block; margin:0 0 14px; color:var(--tenue); }
+  input, select { display:block; width:100%; margin-top:6px; padding:14px; font:inherit; color:var(--texto);
+                  background:var(--panel); border:1px solid #34404a; border-radius:8px; }
+  #f-error { color:var(--falta); font-weight:600; min-height:1.4em; margin:0 0 8px; }
+  .grande { width:100%; padding:16px; font-size:18px; }
+  .nota { color:var(--tenue); font-size:14px; margin-top:12px; }
+
+  #tabs { position:fixed; left:0; right:0; bottom:0; display:flex; gap:8px; padding:10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+          background:#101315; border-top:1px solid #2a3136; }
+  #tabs button { flex:1; background:transparent; color:var(--tenue); padding:12px 4px; }
+  #tabs button.sel { background:var(--amarillo); color:#1a1400; }
+</style>
+</head>
+<body>
+<h1>Asistente Moto <small>v12</small></h1>
+<p id="aviso"></p>
+
+<!-- ASISTENTE -->
+<section id="t-asistente" hidden>
+  <p class="saludo" id="saludo"></p>
+  <button id="go" disabled>Iniciar</button>
+  <div id="escucha" class="escucha">
+    <div class="e-fila"><span id="punto" class="punto"></span><span id="e-estado">Detenido: toca Iniciar</span></div>
+    <div class="medidor"><i id="nivel"></i></div>
+    <div id="e-banner"></div>
+    <div id="e-texto"></div>
+    <div id="e-modo"></div>
+  </div>
+  <p class="sub">Prepara estos permisos una sola vez y toca Iniciar.</p>
+
+  <div id="p-permisos" class="paso"><span class="marca">!</span><b>Micrófono, llamadas y contactos<small id="s-permisos">Necesario: micrófono. También llamadas y contactos</small></b><button id="b-permisos">Dar permisos</button></div>
+  <div id="p-notif" class="paso"><span class="marca">!</span><b>Acceso a notificaciones<small>Para leerte y contestar mensajes. Si sale en gris: Ajustes de la app → ⋮ → Permitir ajustes restringidos</small></b><button id="b-notif">Abrir ajuste</button></div>
+  <div id="p-overlay" class="paso"><span class="marca">!</span><b>Mostrar sobre otras apps<small>Para abrir Maps y Spotify con tu voz</small></b><button id="b-overlay">Abrir ajuste</button></div>
+
+  <button id="b-app" class="sec" style="margin-top:10px;width:100%">Ajustes de la app</button>
+  <p id="oido" style="color:#9aa5ad;margin:14px 0 0;min-height:1.4em;font-size:15px"></p>
+
+  <h2>Cómo hablarle</h2>
+  <ul>
+    <li>Empieza siempre con <b>"Oye moto"</b>.</li>
+    <li><b>"Llévame a [lugar]"</b>: abre la ruta en Google Maps.</li>
+    <li><b>"Siguiente"</b>, <b>"anterior"</b>, <b>"pausa"</b>, <b>"continúa"</b>, <b>"sube el volumen"</b>.</li>
+    <li><b>"Pon [canción o artista]"</b>: la busca en Spotify.</li>
+    <li><b>"Lee el mensaje"</b> o <b>"responde"</b>: contesta el último mensaje.</li>
+    <li><b>"¿A qué velocidad voy?"</b>, <b>"muestra la velocidad"</b> o <b>"oculta la velocidad"</b>. La velocidad flota sobre Maps.</li>
+    <li>En una llamada: <b>"contesta"</b> o <b>"rechaza"</b>.</li>
+    <li>Al responder un mensaje, no necesitas decir "Oye moto".</li>
+  </ul>
+  <p class="dbg" id="dbg0" style="margin-top:22px"></p>
+  <p class="dbg" id="dbg"></p>
+</section>
+
+<!-- VELOCIDAD -->
+<section id="t-velocidad" hidden>
+  <div class="vel"><span id="kmh">0</span><span class="u">km/h</span></div>
+  <p id="gps-msg"></p>
+  <div class="datos">
+    <div><b id="max">0</b><small>Máxima km/h</small></div>
+    <div><b id="km">0.00</b><small>Distancia km</small></div>
+    <div><b id="prec">–</b><small>Precisión m</small></div>
+  </div>
+  <button id="b-reiniciar" class="sec grande">Reiniciar viaje</button>
+  <p class="nota">Deja esta pestaña abierta para medir. La pantalla se mantiene encendida mientras estés aquí.</p>
+</section>
+
+<!-- PERFIL -->
+<section id="t-perfil" hidden>
+  <h2 id="perfil-titulo" style="margin-top:6px">Cuéntame de ti</h2>
+  <p class="sub" id="perfil-sub">Así la app te saluda por tu nombre.</p>
+  <label>Nombre<input id="f-nombre" type="text" autocomplete="off"></label>
+  <label>Edad<input id="f-edad" type="number" inputmode="numeric" min="1" max="120"></label>
+  <label>Género
+    <select id="f-genero">
+      <option value="">Elige una opción</option>
+      <option value="hombre">Hombre</option>
+      <option value="mujer">Mujer</option>
+      <option value="otro">Prefiero no decirlo</option>
+    </select>
+  </label>
+  <p id="f-error"></p>
+  <button id="b-guardar" class="grande">Guardar</button>
+  <p class="nota">Estos datos se guardan solo en tu celular.</p>
+</section>
+
+<nav id="tabs" hidden>
+  <button data-t="asistente">Asistente</button>
+  <button data-t="velocidad">Velocidad</button>
+  <button data-t="perfil">Perfil</button>
+</nav>
+
+<script>
+const $ = id => document.getElementById(id);
+const aviso = m => { $('aviso').textContent = m; };
+const espera = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('sin respuesta del plugin en ' + ms / 1000 + ' s')), ms))]);
+const msg = e => (e && (e.message || e.errorMessage)) || JSON.stringify(e);
+window.addEventListener('error', e => aviso('Error: ' + e.message));
+window.addEventListener('unhandledrejection', e => aviso('Error: ' + msg(e.reason)));
+
+// Conexión con la parte nativa
+let Moto = null;
+(function () {
+  const C = window.Capacitor;
+  const info = ['Capacitor: ' + typeof C];
+  try {
+    if (C) {
+      info.push('nativePromise: ' + typeof C.nativePromise);
+      if (typeof C.nativePromise === 'function') {
+        const l = (m, d) => C.nativePromise('Moto', m, d || {});
+        Moto = {
+          estado: () => l('estado'), pedirPermisos: () => l('pedirPermisos'),
+          abrirAjuste: d => l('abrirAjuste', d), iniciar: () => l('iniciar'), detener: () => l('detener'),
+          escucha: () => l('escucha'), perfil: () => l('perfil'), guardarPerfil: d => l('guardarPerfil', d),
+          gpsIniciar: d => l('gpsIniciar', d), gpsLeer: () => l('gpsLeer'),
+          gpsReiniciar: () => l('gpsReiniciar'), gpsDetener: () => l('gpsDetener')
+        };
+      } else if (C.Plugins && C.Plugins.Moto) Moto = C.Plugins.Moto;
+    }
+  } catch (e) { info.push('error: ' + msg(e)); }
+  $('dbg0').textContent = info.join(' | ');
+})();
+
+let estado = {}, perfil = { nombre: '', edad: 0, genero: '' }, tab = 'asistente', gpsTimer = null, gpsReintento = null;
+
+// ---------- pestañas ----------
+function mostrar(t) {
+  if (!perfil.nombre) t = 'perfil';
+  if (tab === 'velocidad' && t !== 'velocidad') pararGps();
+  tab = t;
+  for (const s of ['asistente', 'velocidad', 'perfil']) $('t-' + s).hidden = s !== t;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('sel', b.dataset.t === t));
+  $('tabs').hidden = !perfil.nombre;
+  if (t === 'velocidad') iniciarGps(true);
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => mostrar(b.dataset.t));
+
+// ---------- perfil ----------
+function pintaSaludo() {
+  const g = perfil.genero;
+  $('saludo').textContent = (g === 'mujer' ? 'Bienvenida' : g === 'hombre' ? 'Bienvenido' : 'Hola') + ', ' + perfil.nombre;
+}
+function llenaFormulario() {
+  $('f-nombre').value = perfil.nombre || '';
+  $('f-edad').value = perfil.edad || '';
+  $('f-genero').value = perfil.genero || '';
+  const nuevo = !perfil.nombre;
+  $('perfil-titulo').textContent = nuevo ? 'Bienvenido a Asistente Moto' : 'Tu perfil';
+  $('perfil-sub').textContent = nuevo ? 'Antes de empezar, cuéntame quién eres. Así la app te saluda por tu nombre.' : 'Puedes cambiar tus datos cuando quieras.';
+}
+async function cargaPerfil() {
+  if (Moto) {
+    try { perfil = await espera(Moto.perfil(), 4000); }
+    catch (e) { aviso('No se pudo leer el perfil: ' + msg(e)); }
+  } else aviso('No hay conexión con la parte nativa. Mira la línea gris de abajo.');
+  llenaFormulario();
+  if (perfil.nombre) pintaSaludo();
+  mostrar('asistente');
+}
+$('b-guardar').onclick = async () => {
+  const nombre = $('f-nombre').value.trim();
+  const edad = parseInt($('f-edad').value, 10);
+  const genero = $('f-genero').value;
+  let err = '';
+  if (!nombre) err = 'Escribe tu nombre.';
+  else if (!(edad >= 1 && edad <= 120)) err = 'Escribe una edad entre 1 y 120.';
+  else if (!genero) err = 'Elige una opción de género.';
+  $('f-error').textContent = err;
+  if (err) return;
+  if (!Moto) { $('f-error').textContent = 'No hay conexión con la parte nativa.'; return; }
+  try {
+    await espera(Moto.guardarPerfil({ nombre, edad, genero }), 4000);
+    perfil = { nombre, edad, genero };
+    aviso('Perfil guardado');
+    pintaSaludo(); llenaFormulario(); mostrar('asistente');
+  } catch (e) { $('f-error').textContent = 'No se pudo guardar: ' + msg(e); }
+};
+
+// ---------- asistente ----------
+function pinta(id, ok) {
+  const p = $(id);
+  p.classList.toggle('ok', ok);
+  p.querySelector('.marca').textContent = ok ? '✓' : '!';
+}
+async function refresca() {
+  if (!Moto) return;
+  try { estado = await espera(Moto.estado(), 4000); $('dbg').textContent = 'estado: ' + JSON.stringify(estado); }
+  catch (e) { $('dbg').textContent = 'estado: ERROR ' + msg(e); return; }
+  pinta('p-permisos', estado.permisos);
+  $('s-permisos').textContent = estado.permisos
+    ? (estado.extras ? 'Todo listo' : 'Micrófono listo. Faltan permisos opcionales de llamadas, contactos o ubicación')
+    : 'Necesario: micrófono. También llamadas y contactos';
+  pinta('p-notif', estado.notificaciones);
+  pinta('p-overlay', estado.overlay);
+  $('oido').textContent = estado.error ? 'Aviso del servicio: ' + estado.error : '';
+  const listo = estado.permisos && estado.notificaciones && estado.overlay;
+  const go = $('go');
+  go.disabled = !listo && !estado.activo;
+  go.classList.toggle('activo', estado.activo);
+  go.textContent = estado.activo ? 'Detener' : 'Iniciar';
+}
+async function accion(texto, fn) {
+  aviso(texto);
+  if (!Moto) { aviso('No hay conexión con la parte nativa. Mira la línea gris de abajo.'); return; }
+  try { await espera(fn(), 4000); aviso(texto + ' (listo)'); }
+  catch (e) { aviso('Falló: ' + msg(e)); return; }
+  setTimeout(refresca, 800);
+}
+let intentos = 0;
+$('b-permisos').onclick = () => {
+  if (intentos++ > 0 && !estado.permisos) return accion('Abriendo ajustes de la app...', () => Moto.abrirAjuste({ cual: 'app' }));
+  accion('Pidiendo permisos...', () => Moto.pedirPermisos());
+};
+$('b-notif').onclick = () => accion('Abriendo acceso a notificaciones...', () => Moto.abrirAjuste({ cual: 'notificaciones' }));
+$('b-overlay').onclick = () => accion('Abriendo mostrar sobre otras apps...', () => Moto.abrirAjuste({ cual: 'overlay' }));
+$('b-app').onclick = () => accion('Abriendo ajustes de la app...', () => Moto.abrirAjuste({ cual: 'app' }));
+$('go').onclick = () => accion(estado.activo ? 'Deteniendo...' : 'Iniciando...', () => estado.activo ? Moto.detener() : Moto.iniciar());
+
+// ---------- panel de escucha (se actualiza varias veces por segundo) ----------
+let ultimoSonido = Date.now();
+async function leeEscucha() {
+  if (!Moto || tab !== 'asistente') return;
+  let e;
+  try { e = await espera(Moto.escucha(), 1500); }
+  catch (x) {
+    $('e-estado').textContent = estado.activo ? 'Activo (sin panel en vivo)' : 'Detenido: toca Iniciar';
+    $('e-modo').textContent = 'El panel en vivo falló: ' + msg(x);
+    return;
+  }
+  const ahora = Date.now();
+  if (!e.activo || e.nivel >= 3) ultimoSonido = ahora;
+  $('escucha').classList.toggle('activado', e.activo && e.activado);
+  $('punto').className = 'punto' + (e.activo && e.hablando ? ' hablando' : e.activo && e.oyendo ? ' oyendo' : '');
+  $('e-estado').textContent = !e.activo ? 'Detenido: toca Iniciar'
+    : e.hablando ? 'Hablando…' : e.oyendo ? 'Escuchando…' : 'Preparando el micrófono…';
+  $('nivel').style.width = (e.activo && e.oyendo ? e.nivel * 10 : 0) + '%';
+  $('e-banner').textContent = e.activo && e.activado ? '“Oye moto” detectado, te escucho' : '';
+  $('e-texto').textContent = !e.activo ? '' : e.parcial ? '“' + e.parcial + '”' : (e.oido ? 'Último: ' + e.oido : '');
+  let modo = e.activo ? e.modo : '';
+  if (e.activo && e.oyendo && ahora - ultimoSonido > 12000)
+    modo = 'No llega sonido del micrófono. Revisa que el intercomunicador esté conectado por Bluetooth para llamadas.';
+  $('e-modo').textContent = modo;
+}
+setInterval(leeEscucha, 300);
+
+// ---------- velocímetro ----------
+async function iniciarGps(pedir) {
+  clearTimeout(gpsReintento);
+  if (!Moto) { $('gps-msg').textContent = 'No hay conexión con la parte nativa.'; return; }
+  $('gps-msg').textContent = 'Activando GPS...';
+  try {
+    const r = await espera(Moto.gpsIniciar({ pedir }), 4000);
+    if (!r.permiso) {
+      $('gps-msg').textContent = 'Permite el acceso a la ubicación para medir tu velocidad.';
+      gpsReintento = setTimeout(() => { if (tab === 'velocidad') iniciarGps(false); }, 2000);
+      return;
+    }
+  } catch (e) { $('gps-msg').textContent = 'Falló: ' + msg(e); return; }
+  clearInterval(gpsTimer);
+  gpsTimer = setInterval(leeGps, 1000);
+  leeGps();
+}
+async function leeGps() {
+  try {
+    const g = await espera(Moto.gpsLeer(), 3000);
+    $('kmh').textContent = g.kmh;
+    $('max').textContent = g.max;
+    $('km').textContent = Number(g.km).toFixed(2);
+    $('prec').textContent = g.precision >= 0 ? g.precision : '–';
+    $('gps-msg').textContent = !g.gpsActivado ? 'La ubicación del celular está apagada. Actívala en los ajustes.'
+      : g.senal ? 'Señal GPS lista' : 'Buscando señal GPS... sal a un lugar abierto';
+  } catch (e) { $('gps-msg').textContent = 'Falló: ' + msg(e); }
+}
+function pararGps() {
+  clearInterval(gpsTimer); gpsTimer = null;
+  clearTimeout(gpsReintento);
+  if (Moto) Moto.gpsDetener().catch(() => {});
+}
+$('b-reiniciar').onclick = async () => {
+  try { await espera(Moto.gpsReiniciar(), 3000); leeGps(); } catch (e) { $('gps-msg').textContent = 'Falló: ' + msg(e); }
+};
+
+cargaPerfil();
+refresca();
+setInterval(refresca, 1500);
+</script>
+</body>
+</html>
